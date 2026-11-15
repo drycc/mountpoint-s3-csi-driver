@@ -10,8 +10,8 @@ DRYCC_REGISTRY ?= ${DEV_REGISTRY}
 
 SHELL_SCRIPTS = $(wildcard rootfs/mountpoint-s3/bin/*)
 
-# Get BASE_VERSION from the script
-BASE_VERSION := $(shell bash _scripts/get_base_version.sh)
+# Use the release tag when available, otherwise get the latest upstream version.
+BASE_VERSION := $(if $(CI_COMMIT_TAG),$(CI_COMMIT_TAG),$(shell bash _scripts/get_base_version.sh))
 
 include versioning.mk
 

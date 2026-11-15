@@ -19,3 +19,4 @@ steps:
     event:
     - push
     - tag
+    - release

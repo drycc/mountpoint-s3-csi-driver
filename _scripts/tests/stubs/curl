@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+method='GET'
+url=''
+output=''
+write_out=''
+data=''
+has_data=false
+fail_on_http_error=false
+headers=()
+
+while [[ "$#" -gt 0 ]]; do
+  case "$1" in
+    --request|-X)
+      method="$2"
+      shift 2
+      ;;
+    --output|-o)
+      output="$2"
+      shift 2
+      ;;
+    --write-out|-w)
+      write_out="$2"
+      shift 2
+      ;;
+    --data|--data-raw|-d)
+      data="$2"
+      has_data=true
+      shift 2
+      ;;
+    --header|-H)
+      headers+=("$2")
+      shift 2
+      ;;
+    --fail)
+      fail_on_http_error=true
+      shift
+      ;;
+    --silent|--show-error|--location)
+      shift
+      ;;
+    --retry|--connect-timeout|--max-time)
+      shift 2
+      ;;
+    http://*|https://*)
+      url="$1"
+      shift
+      ;;
+    *)
+      printf 'curl stub: unsupported argument: %s\n' "$1" >&2
+      exit 2
+      ;;
+  esac
+done
+
+[[ -n "$url" ]] || { printf 'curl stub: missing URL\n' >&2; exit 2; }
+printf '%s %s\n' "$method" "$url" >> "$CURL_TEST_DIR/calls"
+if [[ "$has_data" == true ]]; then
+  printf '%s' "$data" > "$CURL_TEST_DIR/post_body"
+fi
+
+has_header() {
+  local expected="$1"
+  local header
+  for header in "${headers[@]}"; do
+    [[ "$header" == "$expected" ]] && return 0
+  done
+  return 1
+}
+
+status='500'
+body='{"message":"curl stub: unexpected request"}'
+
+if [[ "$url" == "$ECR_TOKEN_URL" ]]; then
+  status='200'
+  body='{"token":"test-ecr-token"}'
+elif [[ "$url" == "$ECR_TAGS_URL" ]]; then
+  if has_header 'Authorization: Bearer test-ecr-token'; then
+    status='200'
+    body="$ECR_TAGS_BODY"
+  else
+    status='401'
+    body='{"message":"missing or invalid ECR token"}'
+  fi
+elif [[ "$url" == "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/tags/"* ]]; then
+  if has_header 'Authorization: Bearer test-github-token'; then
+    status="$GITHUB_RELEASE_STATUS"
+    body="$GITHUB_RELEASE_BODY"
+  else
+    status='401'
+    body='{"message":"missing or invalid GitHub token"}'
+  fi
+elif [[ "$url" == "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases" && "$method" == 'POST' ]]; then
+  if has_header 'Authorization: Bearer test-github-token'; then
+    status="$GITHUB_CREATE_STATUS"
+    body="$GITHUB_CREATE_BODY"
+  else
+    status='401'
+    body='{"message":"missing or invalid GitHub token"}'
+  fi
+fi
+
+if [[ -n "$output" ]]; then
+  printf '%s' "$body" > "$output"
+elif [[ "$fail_on_http_error" == false || "$status" -lt 400 ]]; then
+  printf '%s' "$body"
+fi
+
+if [[ "$write_out" == '%{http_code}' ]]; then
+  printf '%s' "$status"
+fi
+
+if [[ "$fail_on_http_error" == true && "$status" -ge 400 ]]; then
+  exit 22
+fi

@@ -6,7 +6,6 @@ steps:
 - name: sync-release
   image: bash
   commands:
-  - apk add --no-cache curl jq make
   - bash _scripts/tests/test_base_version.sh
   - bash _scripts/tests/test_sync_release.sh
   - bash _scripts/sync_release.sh
